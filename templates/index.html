@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#070810" id="theme-color">
+  <meta name="description" content="INFI-DOWNLOADER — download YouTube video and audio locally, up to 4K, with no accounts or ads.">
+  <title>INFI-DOWNLOADER — YouTube video &amp; audio</title>
+
+  <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
+
+  <link rel="preload" href="{{ url_for('static', filename='fonts/inter-var-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/sora-var-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop stop-color='%237c5cff'/><stop offset='1' stop-color='%2322d3ee'/></linearGradient></defs><rect width='64' height='64' rx='16' fill='url(%23g)'/><path d='M46 22c-8 0-12 20-20 20-4 0-7-3.6-7-8s3-8 7-8c8 0 12 20 20 20 4 0 7-3.6 7-8' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/></svg>">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="aurora aurora-a"></span>
+    <span class="aurora aurora-b"></span>
+    <span class="aurora aurora-c"></span>
+    <span class="grid-overlay"></span>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="INFI-DOWNLOADER home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"></path>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">INFI</span>
+          <span class="brand-sub">DOWNLOADER</span>
+        </span>
+      </a>
+
+      <div class="topbar-actions">
+        <span class="engine-pill" id="engine-pill" title="Checking local engine">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="engine-text">Connecting</span>
+        </span>
+        <button type="button" class="icon-button theme-toggle" id="theme-toggle" aria-label="Switch to light theme" title="Switch theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <main>
+      <section class="hero">
+        <span class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          LOCAL MEDIA UTILITY
+        </span>
+        <h1>YouTube video &amp; audio,<br><span class="gradient-text">saved to your device.</span></h1>
+        <p class="hero-sub">Paste a link and choose a format. Everything is fetched on your machine — no accounts, no ads, no redirects.</p>
+      </section>
+
+      <section class="console card" aria-label="New download">
+        <div class="console-head">
+          <div class="console-title">
+            <span class="console-label">NEW DOWNLOAD</span>
+            <span class="kbd-hint"><kbd>/</kbd> focus</span>
+          </div>
+          <div class="console-badges" aria-hidden="true">
+            <span class="mini-badge">MP4 · 4K+</span>
+            <span class="mini-badge">MP3 · M4A</span>
+          </div>
+        </div>
+
+        <form class="url-form" id="fetch-form" autocomplete="off">
+          <div class="url-field">
+            <svg class="url-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.7 5.23"></path>
+              <path d="M14 11a5 5 0 0 0-7.07 0L4.8 13.12a5 5 0 0 0 7.07 7.07l1.42-1.42"></path>
+            </svg>
+            <input
+              id="url"
+              name="url"
+              type="text"
+              inputmode="url"
+              spellcheck="false"
+              placeholder="Paste a YouTube link…"
+              aria-label="YouTube video URL"
+            >
+            <button type="button" class="paste-button" id="paste-btn" title="Paste from clipboard">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="8" y="3" width="8" height="4" rx="1.5"></rect>
+                <path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"></path>
+              </svg>
+              <span>Paste</span>
+            </button>
+          </div>
+          <button type="submit" class="btn btn-primary fetch-button" id="fetch-btn">
+            <span class="btn-label">Fetch</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <p class="form-note" id="hint">
+          Works with videos, Shorts and youtu.be links. Press <kbd>Enter</kbd> to fetch.
+        </p>
+      </section>
+
+      <section class="result-card card skeleton-card hidden" id="skeleton" aria-hidden="true">
+        <div class="skeleton-media"></div>
+        <div class="skeleton-body">
+          <span class="sk-line"></span>
+          <span class="sk-line sk-lg"></span>
+          <span class="sk-line"></span>
+          <div class="sk-chips">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <span class="sk-line sk-button"></span>
+        </div>
+      </section>
+
+      <section class="result-card card hidden" id="preview" aria-live="polite">
+        <div class="result-media">
+          <span class="media-fallback" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"></path>
+            </svg>
+          </span>
+          <img id="thumb" alt="" referrerpolicy="no-referrer">
+          <span class="duration hidden" id="duration"></span>
+        </div>
+
+        <div class="result-body">
+          <div class="result-head">
+            <div class="result-heading">
+              <span class="source-badge">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M21.6 7.2a2.5 2.5 0 0 0-1.7-1.8C18.3 5 12 5 12 5s-6.3 0-7.9.4a2.5 2.5 0 0 0-1.7 1.8A26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.7 1.8C5.7 19 12 19 12 19s6.3 0 7.9-.4a2.5 2.5 0 0 0 1.7-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15.2V8.8l5.2 3.2z"></path>
+                </svg>
+                YouTube
+              </span>
+              <h2 id="video-title"></h2>
+              <p class="result-meta" id="meta"></p>
+            </div>
+            <button type="button" class="icon-button close-preview" id="preview-close" aria-label="Close preview" title="Close preview">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18"></path>
+              </svg>
+            </button>
+          </div>
+
+          <div class="config">
+            <div class="config-row">
+              <span class="field-label">Format</span>
+              <div class="segmented" role="group" aria-label="Download format">
+                <button type="button" class="seg active" data-mode="video">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="14" rx="2.5"></rect>
+                    <path d="M10 9.5v5l4.2-2.5z" fill="currentColor" stroke="none"></path>
+                  </svg>
+                  Video
+                </button>
+                <button type="button" class="seg" data-mode="audio">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 18V5l11-2v13"></path>
+                    <circle cx="6.5" cy="18" r="2.5"></circle>
+                    <circle cx="17.5" cy="16" r="2.5"></circle>
+                  </svg>
+                  Audio
+                </button>
+              </div>
+            </div>
+
+            <div class="config-row" id="quality-field">
+              <span class="field-label">Resolution</span>
+              <div class="chips" id="quality-chips"></div>
+            </div>
+
+            <div class="config-row hidden" id="audio-field">
+              <span class="field-label">Audio</span>
+              <div class="chips" id="audio-chips">
+                <button type="button" class="chip active" data-audio="mp3">
+                  <span class="chip-label">MP3</span>
+                  <span class="chip-sub">192 kbps</span>
+                </button>
+                <button type="button" class="chip" data-audio="m4a">
+                  <span class="chip-label">M4A</span>
+                  <span class="chip-sub">Original</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <div class="action-summary">
+              <span class="summary-label" id="summary-label">MP4 · Best available</span>
+              <span class="summary-sub" id="summary-sub">Merged with ffmpeg</span>
+            </div>
+            <button type="button" class="btn btn-primary download-button" id="download-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"></path>
+                <path d="m7 10 5 5 5-5"></path>
+                <path d="M5 21h14"></path>
+              </svg>
+              <span id="download-label">Download video</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="feature-strip" id="features" aria-label="Capabilities">
+        <div class="feature">
+          <span class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="13" rx="2.2"></rect>
+              <path d="M9 21h6M12 17v4"></path>
+            </svg>
+          </span>
+          <h3>Up to 4K+</h3>
+          <p>Whatever the source offers, merged into a clean MP4.</p>
+        </div>
+        <div class="feature">
+          <span class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12h2l2.5-6 4 12 3-9 2 3h4.5"></path>
+            </svg>
+          </span>
+          <h3>Clean audio</h3>
+          <p>MP3 at 192 kbps, or untouched M4A with metadata.</p>
+        </div>
+        <div class="feature">
+          <span class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"></path>
+              <path d="M9.5 12l1.8 1.8 3.4-3.6"></path>
+            </svg>
+          </span>
+          <h3>Private by design</h3>
+          <p>Files stay on this machine and clear after 12 hours.</p>
+        </div>
+      </section>
+
+      <section class="queue hidden" id="downloads-section" aria-label="Downloads">
+        <div class="queue-head">
+          <div class="queue-title">
+            <h2>Downloads</h2>
+            <span class="count-badge" id="queue-count">0</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="clear-done">Clear finished</button>
+        </div>
+
+        <div class="queue-group hidden" id="active-group">
+          <span class="group-label">In progress</span>
+          <div class="job-list" id="active-jobs"></div>
+        </div>
+
+        <div class="queue-group hidden" id="history-group">
+          <span class="group-label">History</span>
+          <div class="job-list" id="history-jobs"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-meta">
+        <span class="footer-brand">INFI-DOWNLOADER</span>
+        <span class="footer-dot" aria-hidden="true">·</span>
+        <span>v1.0.0</span>
+        <span class="footer-dot" aria-hidden="true">·</span>
+        <span>yt-dlp &amp; ffmpeg</span>
+      </div>
+      <p class="footer-note">Personal use only — respect copyright and YouTube's Terms of Service.</p>
+    </footer>
+  </div>
+
+  <div class="toast-stack" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
