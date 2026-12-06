@@ -1,55 +1,119 @@
-# INFI-DOWNLOADER
+<div align="center">
 
-A self-hosted YouTube video & audio downloader with a polished, app-like
-interface. Paste a link, pick a format, and the file is fetched locally and
-saved to your device — no accounts, no ads, no third-party services.
+<!-- Color-matched to the INFI-DOWNLOADER UI palette: Violet #7c5cff · Orchid #b45cff · Cyan #22d3ee · Emerald #3ddc97 · Rose #ff6b8a -->
 
-![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
-![Flask](https://img.shields.io/badge/flask-3.x-000000)
-![yt-dlp](https://img.shields.io/badge/powered%20by-yt--dlp-ff3355)
+<h1>∞ INFI-DOWNLOADER</h1>
 
-## Highlights
+<p>
+  <strong>A self-hosted YouTube video &amp; audio downloader with a sleek, app-like interface.</strong><br>
+  Paste a link, pick a format, and save straight to your device — <em>no accounts, no ads, no redirects.</em>
+</p>
 
-- **Video** up to 4K/8K when available, merged to MP4 (or MKV when codecs require it)
-- **Audio** extraction as MP3 (192 kbps) or original M4A
-- Available resolutions with estimated file sizes, shown as selectable chips
-- Live queue with separate **In progress** and **History** groups
-- Per-job progress: percentage, downloaded size, speed, ETA, and processing phase
-- Cancel running jobs, remove finished ones, or clear history in one click
-- Automatic browser save plus a **Save** button that stays available
-- Dark and light themes, remembered along with your format preferences
-- Skeleton loading, toasts, and keyboard shortcuts (`/` focuses the URL field)
-- Files served with HTTP range support and a proper download filename
-- Auto-detects Node/Deno for YouTube's signature challenges (needed for some
-  high-resolution formats in current yt-dlp releases)
-- Optional `cookies.txt` support for age-restricted videos or bot checks
-- Everything runs on your machine — no database, no telemetry
+<p>
+  <img src="https://img.shields.io/badge/version-1.0.0-7c5cff?style=for-the-badge" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-22d3ee?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/Flask-3.x-b45cff?style=for-the-badge&logo=flask&logoColor=white" alt="Flask 3.x">
+  <img src="https://img.shields.io/badge/yt--dlp-powered-ff6b8a?style=for-the-badge&logo=youtube&logoColor=white" alt="Powered by yt-dlp">
+  <img src="https://img.shields.io/badge/ffmpeg-mux%20%26%20audio-3ddc97?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="ffmpeg">
+  <img src="https://img.shields.io/badge/Docker-ready-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Ready">
+</p>
 
-## Requirements
+<p>
+  <a href="#-highlights">Highlights</a> •
+  <a href="#-quick-start">Quick Start</a> •
+  <a href="#-docker">Docker</a> •
+  <a href="#-usage">Usage</a> •
+  <a href="#-how-it-works">Architecture</a> •
+  <a href="#-configuration">Configuration</a> •
+  <a href="#-api-reference">API</a> •
+  <a href="#-troubleshooting">Troubleshooting</a>
+</p>
 
-- Python 3.10+
-- [ffmpeg](https://ffmpeg.org/) on your `PATH` (merging and audio conversion)
-- Optional but recommended: [Node.js](https://nodejs.org/) or
-  [Deno](https://deno.com/) for full format availability
+</div>
 
-On Debian/Ubuntu:
+---
+
+## ✨ Highlights
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎬 High-Resolution Video</h3>
+      <ul>
+        <li>Fetch video up to <strong>4K / 8K</strong> (<code>144p</code> – <code>4320p</code>) when available.</li>
+        <li>Automatically merged with <code>ffmpeg</code> into clean <strong>MP4</strong> (or <strong>MKV</strong> when codecs require it).</li>
+        <li>Selectable resolution chips displaying <strong>estimated file sizes</strong> before downloading.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🎵 Crisp Audio Extraction</h3>
+      <ul>
+        <li>Extract audio as <strong>MP3</strong> (<code>192 kbps</code>) or untouched original <strong>M4A</strong>.</li>
+        <li>Embeds metadata automatically during post-processing.</li>
+        <li>Remembers your preferred mode, resolution, and audio format locally.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚡ Live Queue &amp; Direct Transfer</h3>
+      <ul>
+        <li>Separate <strong>In progress</strong> and <strong>History</strong> groups with live progress, speed, ETA, and phase labels.</li>
+        <li>Streams straight to your browser with <strong>HTTP Range</strong> support and proper filenames.</li>
+        <li>Deletes temporary staging files <strong>immediately</strong> after transfer completes.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🎨 Polished, Private &amp; Offline-Ready</h3>
+      <ul>
+        <li><strong>Dark &amp; Light themes</strong> with bundled <code>Inter</code> and <code>Sora</code> fonts (no external font CDNs).</li>
+        <li>Skeleton loaders, toast notifications, clipboard Paste button, and <code>/</code> shortcut to focus URL input.</li>
+        <li>Zero database, zero telemetry — auto-detects <code>deno</code>, <code>node</code>, or <code>bun</code> for signature challenges.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+> [!TIP]
+> You can paste full `youtube.com`, `m.youtube.com`, `music.youtube.com`, `youtu.be`, `youtube-nocookie.com` links, Shorts URLs, or even a bare **11-character video ID** directly into the input box!
+
+---
+
+## 🧰 Requirements
+
+| Dependency | Purpose | Required |
+| :--- | :--- | :---: |
+| 🐍 **Python 3.10+** | Runs the Flask backend and worker queue | **Yes** |
+| 🎞️ **[ffmpeg](https://ffmpeg.org/)** | Merges video/audio streams &amp; converts MP3 | **Yes** |
+| ⚙️ **[Deno](https://deno.com/) / [Node.js](https://nodejs.org/) / [Bun](https://bun.sh/)** | Solves YouTube JS signature challenges for full format availability | Recommended |
+
+<details>
+<summary><strong>📦 Install system packages on Debian / Ubuntu</strong></summary>
 
 ```bash
+sudo apt update
 sudo apt install python3 python3-venv ffmpeg
-# optional, for the widest format support:
+
+# Recommended for widest format support:
 sudo apt install nodejs
 ```
 
-## Quick start
+</details>
+
+---
+
+## 🚀 Quick Start
+
+Run the one-command launcher — it creates `.venv`, installs dependencies on first run, and starts the server:
 
 ```bash
 ./run.sh
 ```
 
-Then open <http://127.0.0.1:5000>.
+Then open **[http://127.0.0.1:5000](http://127.0.0.1:5000)** in your browser.
 
-`run.sh` creates a `.venv`, installs dependencies on first run, and starts the
-server. Manual setup works too:
+<details>
+<summary><strong>🛠️ Manual setup &amp; CLI flags</strong></summary>
 
 ```bash
 python3 -m venv .venv
@@ -58,135 +122,190 @@ pip install -r requirements.txt
 python app.py
 ```
 
-### Options
+CLI options:
 
 ```bash
 python app.py --host 127.0.0.1 --port 5000   # defaults
-python app.py --debug                       # Flask debug mode
+python app.py --port 5055                     # custom port
+python app.py --debug                         # Flask debug mode
 ```
 
-Environment variables:
+</details>
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `INFI_HOST` | `127.0.0.1` | Bind address |
-| `INFI_PORT` | `5000` | Port |
-| `INFI_DOWNLOAD_DIR` | `./downloads` | Where finished files are stored |
-| `INFI_COOKIES` | `./cookies.txt` | Netscape-format cookies file |
-| `INFI_FILE_TTL_HOURS` | `12` | Hours before finished files are deleted |
-| `INFI_MAX_WORKERS` | `2` | Parallel downloads |
-| `INFI_MAX_QUEUE` | `30` | Maximum active + queued jobs |
+---
 
-## Usage
+## 🐳 Docker
 
-1. Paste a YouTube URL (video, Shorts, or `youtu.be` link).
-2. Click **Fetch** — the title, channel, thumbnail, and available qualities load.
-3. Choose **Video** or **Audio**, then pick a resolution or audio format.
-4. Click **Download**. The file is fetched on the server with live progress.
-5. When it is ready, the browser starts saving it (and a **Save** button stays
-   available if your browser blocks automatic downloads).
+A production-ready [`Dockerfile`](Dockerfile) is included with Python 3.12, `ffmpeg`, `deno`, and `gunicorn` pre-configured (default port `7860`):
 
-Only single videos are supported. Playlist, channel, and live-stream links are
-rejected with a clear message. Finished files are removed from the server after
-12 hours by default.
+```bash
+# Build the image
+docker build -t infi-downloader .
 
-## Cookies (private / age-restricted / bot check)
+# Run locally (mapped to port 7860)
+docker run -d --name infi-downloader -p 7860:7860 infi-downloader
+```
 
-YouTube sometimes asks the server's network to prove it is not a bot. To pass
-that check, export cookies from a browser where you are signed in:
+Then open **[http://127.0.0.1:7860](http://127.0.0.1:7860)**.
 
-1. Install a "Get cookies.txt LOCALLY"-style extension.
+> [!NOTE]
+> The container automatically reads `PORT` or `INFI_PORT` (default `7860`), runs as non-root user `user`, and supports inline cookies via `-e INFI_COOKIES_TEXT="..."` for environments without mounted cookie files.
+
+---
+
+## 🎯 Usage
+
+1. **Paste** a YouTube URL (standard video, Shorts, `youtu.be`, or 11-char ID) — or click the **Paste** button (`/` focuses the field).
+2. Click **Fetch** (or press `Enter`) to load the thumbnail, title, channel, duration, views, and available qualities.
+3. Choose **Video** (`Best available` or a specific resolution chip) or **Audio** (`MP3 · 192 kbps` or `M4A · Original`).
+4. Click **Download**. Watch real-time progress, speed, ETA, and processing stages (`Downloading video` → `Downloading audio` → `Merging video and audio`).
+5. Once ready, your browser automatically saves the file and temporary staging is cleared immediately. A **Save** button remains available if your browser blocks automatic downloads.
+
+> [!IMPORTANT]
+> Only **single videos** are supported. Playlist, channel, and active live-stream links are rejected with a clear message. Unsaved temporary files expire automatically after **30 minutes** (`INFI_FILE_TTL_MINUTES`).
+
+---
+
+## 🍪 Cookies (Private, Age-Restricted &amp; Bot Checks)
+
+YouTube occasionally challenges server networks with a sign-in / bot check. You can supply browser cookies cleanly without touching the code:
+
+1. Install a browser extension such as **"Get cookies.txt LOCALLY"** while signed into YouTube.
 2. Export `youtube.com` cookies in **Netscape** format.
-3. Save the file as `cookies.txt` next to `app.py` (or point `INFI_COOKIES` at it).
-4. Restart the app. `/api/health` will report `"cookies": true`.
+3. Save the file as `cookies.txt` next to [`app.py`](app.py) — or set `INFI_COOKIES` / `INFI_COOKIES_TEXT`.
+4. Restart the app and verify `/api/health` reports `"cookies": true`.
 
-Treat that file like a password. It is already in `.gitignore`; never commit it
-or share it.
+> [!CAUTION]
+> Treat `cookies.txt` like a password. It is already listed in [`.gitignore`](.gitignore) and [`.dockerignore`](.dockerignore) — never commit or share it.
 
-## How it works
+---
 
+## 🧠 How It Works
+
+```mermaid
+flowchart LR
+    A["🌐 Browser UI"] -->|"POST /api/info"| B["⚡ Flask Server"]
+    B -->|"yt-dlp extract"| C["📺 YouTube Metadata"]
+    A -->|"POST /api/download"| D["🧵 ThreadPool Queue (2 workers)"]
+    D -->|"yt-dlp + ffmpeg"| E["📁 Temp Staging (/tmp/infi-downloader/{job})"]
+    A -.->|"GET /api/jobs (poll)"| D
+    E -->|"GET /api/jobs/{id}/file (Range stream)"| A
+    A -->|"Transfer complete"| F["🧹 Instant Temp Cleanup"]
 ```
-Browser ──POST /api/info──────► Flask ──yt-dlp extract──► metadata
-        ──POST /api/download──► job queue (2 workers) ──yt-dlp + ffmpeg──► downloads/<job>/
-        ──GET  /api/jobs──────► progress snapshots
-        ──GET  /api/jobs/<id>/file──► streamed file
-```
 
-The backend keeps jobs in memory and writes each download into its own folder
-under `downloads/`, which keeps filenames clean and cleanup safe. `yt-dlp`
-performs extraction and downloading; `ffmpeg` merges streams and converts audio.
+- **In-memory registry:** Active and recent jobs live in memory (up to 40 returned; history expires after 12 hours) — zero database required.
+- **Isolated staging:** Each job gets its own folder in the OS temp directory (`0o700`), outside your project folder.
+- **Background sweeper:** Every 2 minutes, expired unsaved temp files and orphaned folders are swept automatically.
+- **Security headers:** Serves strict `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer` headers on all responses.
 
-### API
+---
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | Version, ffmpeg/cookies/JS-runtime status |
-| `POST` | `/api/info` | `{ "url": "..." }` → metadata, heights, size estimates |
-| `POST` | `/api/download` | `{ url, mode, quality, audio_format }` → job |
-| `GET` | `/api/jobs` | Recent jobs (newest first) |
-| `GET` | `/api/jobs/<id>` | One job |
-| `POST` | `/api/jobs/<id>/cancel` | Cancel a queued/running job |
-| `DELETE` | `/api/jobs/<id>` | Remove a finished job and its file |
-| `GET` | `/api/jobs/<id>/file` | Download the finished file |
+## ⚙️ Configuration
 
-`mode` is `video` or `audio`; `quality` is `"best"` or a height such as
-`"1080"`; `audio_format` is `"mp3"` or `"m4a"`.
+All settings can be configured via environment variables:
 
-## Troubleshooting
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `INFI_HOST` | `127.0.0.1` | Server bind address (`0.0.0.0` in Docker) |
+| `INFI_PORT` | `5000` | Server listening port (`7860` in Docker; `PORT` also supported in Docker) |
+| `INFI_TEMP_DIR` | `<tmp>/infi-downloader` | Staging folder for in-progress &amp; completed files (`INFI_DOWNLOAD_DIR` alias supported) |
+| `INFI_CACHE_DIR` | `<tmp>/infi-downloader-cache` | `yt-dlp` cache &amp; inline cookie storage |
+| `INFI_COOKIES` | `./cookies.txt` | Path to Netscape-format cookies file |
+| `INFI_COOKIES_TEXT` | *(unset)* | Inline Netscape cookies content (written securely with `0600` permissions) |
+| `INFI_FILE_TTL_MINUTES` | `30` | Minutes before unsaved temporary files expire (`INFI_FILE_TTL_HOURS` also supported) |
+| `INFI_MAX_WORKERS` | `2` | Maximum parallel download/merge workers |
+| `INFI_MAX_QUEUE` | `30` | Maximum active + queued jobs allowed simultaneously |
+| `INFI_FRAME_ANCESTORS` | `'none'` | CSP `frame-ancestors` policy (auto-allows Hugging Face Spaces when `SPACE_ID` is set) |
 
-**"Requested format is not available", missing qualities, or extraction errors**
+---
 
-YouTube changes frequently. Update the downloader:
+## 🔌 API Reference
+
+| Method | Endpoint | Request / Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Returns app version, `yt_dlp` version, `ffmpeg`, `js_runtimes`, `cookies`, and queue stats |
+| `POST` | `/api/info` | `{ "url": "..." }` → Video metadata, available `heights`, and estimated `sizes` |
+| `POST` | `/api/download` | `{ "url", "mode", "quality", "audio_format" }` → Queues job (`202 Accepted`) |
+| `GET` | `/api/jobs` | Lists up to 40 recent jobs (newest first) |
+| `GET` | `/api/jobs/<id>` | Fetches live status, progress, speed, ETA, and file availability for one job |
+| `POST` | `/api/jobs/<id>/cancel` | Cancels a queued or running job |
+| `DELETE` | `/api/jobs/<id>` | Removes a finished/cancelled/failed job and its temp folder |
+| `GET` | `/api/jobs/<id>/file` | Streams the finished file with HTTP Range support and cleans up immediately after transfer |
+
+> [!NOTE]
+> For `POST /api/download`: `mode` is `"video"` or `"audio"`; `quality` is `"best"` or a height integer string (`"144"`–`"4320"`); `audio_format` is `"mp3"` or `"m4a"`.
+
+---
+
+## 🩺 Troubleshooting
+
+<details>
+<summary><strong>❌ "Requested format is not available", missing qualities, or extraction errors</strong></summary>
+
+YouTube updates its player frequently. Upgrade `yt-dlp` and restart:
 
 ```bash
 .venv/bin/pip install -U yt-dlp
 ```
 
-Then restart. Also install Node.js or Deno; without a JS runtime, yt-dlp may
-report that some formats are missing.
+Also ensure **Node.js**, **Deno**, or **Bun** is installed — without a JS runtime, `yt-dlp` may omit higher-resolution streams. Check `/api/health` under `"js_runtimes"`.
 
-**"YouTube is asking this network to sign in"**
+</details>
 
-Use the cookies steps above. This is a YouTube bot check, not an app bug.
+<details>
+<summary><strong>🤖 "YouTube is asking this network to sign in (bot check)"</strong></summary>
 
-**MP3 fails or video merges fail**
+Follow the [Cookies](#-cookies-private-age-restricted--bot-checks) section above. This is a YouTube network check rather than an application bug.
 
-Install ffmpeg and confirm `ffmpeg -version` works. `/api/health` reports
-`"ffmpeg": true` when it is detected.
+</details>
 
-**Port already in use**
+<details>
+<summary><strong>🔇 MP3 conversion or video merging fails</strong></summary>
+
+Confirm `ffmpeg -version` works on your system `PATH`. `/api/health` will report `"ffmpeg": true` when detected.
+
+</details>
+
+<details>
+<summary><strong>🔌 Port 5000 is already in use</strong></summary>
 
 ```bash
 python app.py --port 5055
 ```
 
-**Files disappear**
+</details>
 
-Finished files expire after `INFI_FILE_TTL_HOURS` (12 by default) and when you
-click the trash icon / **Clear finished**. Completed downloads live in
-`downloads/` until then.
+<details>
+<summary><strong>🧹 Finished files disappear</strong></summary>
 
-## Notes and limitations
+By design, temporary files are deleted **immediately** once your browser finishes saving them to disk, after `INFI_FILE_TTL_MINUTES` (`30` min default) if left unsaved, or when removed / cleared in the UI.
 
-- Single video downloads only (no playlists or live streams).
-- The app is designed for localhost. If you bind it to `0.0.0.0`, anyone on the
-  network can queue downloads and fetch finished files; put it behind a reverse
-  proxy with auth if you need remote access.
-- In-memory job state resets when the server restarts; files already finished
-  remain on disk until cleanup.
-- Downloading content you do not own may violate copyright law and YouTube's
-  Terms of Service. Use this for content you have the right to download.
+</details>
 
-## Project layout
+---
 
+## 📁 Project Layout
+
+```text
+INFI-DOWNLOADER/
+├── app.py                     # Flask app, job queue, yt-dlp & ffmpeg integration
+├── run.sh                     # One-command virtualenv bootstrap & launcher
+├── requirements.txt           # Flask>=3.0, yt-dlp>=2025.6.9
+├── Dockerfile                 # Python 3.12 + ffmpeg + Deno + Gunicorn image
+├── templates/
+│   └── index.html             # Single-page responsive interface
+└── static/
+    ├── css/style.css          # Design tokens, dark/light themes, aurora UI
+    ├── js/app.js              # Queue controller, polling, shortcuts & toasts
+    ├── js/theme-init.js       # Pre-paint theme loader (prevents flash)
+    └── fonts/                 # Bundled Inter & Sora variable fonts (offline)
 ```
-app.py                  Flask app, job queue, yt-dlp integration
-templates/index.html    Single-page UI
-static/css/style.css    Design system, themes, components
-static/js/app.js        UI controller, polling, toasts
-static/js/theme-init.js Pre-paint theme selection
-static/fonts/           Bundled Inter & Sora (works offline)
-requirements.txt        Flask + yt-dlp
-run.sh                  One-command launcher
-downloads/              Created at runtime; finished files
-```
+
+---
+
+## ⚠️ Notes &amp; Limitations
+
+- **Single videos only** — playlists, channel URLs, and active live streams are not supported.
+- **Localhost-first security** — if binding to `0.0.0.0`, anyone on that network can queue downloads and access files; place behind a reverse proxy with authentication for remote access.
+- **Ephemeral state** — in-memory job history resets when the server restarts, and leftover temp folders are automatically swept.
+- **Responsible use** — downloading copyrighted material without permission may violate applicable laws and YouTube's Terms of Service. Use only for content you have the right to download.

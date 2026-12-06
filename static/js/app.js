@@ -12,6 +12,9 @@ const STATUS_LABELS = {
   processing: 'Processing',
   cancelling: 'Cancelling',
   finished: 'Ready',
+  saving: 'Saving',
+  saved: 'Saved',
+  expired: 'Expired',
   error: 'Failed',
   cancelled: 'Cancelled',
 };
@@ -20,6 +23,7 @@ const ICONS = {
   note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"></path><circle cx="6.5" cy="18" r="2.5"></circle><circle cx="17.5" cy="16" r="2.5"></circle></svg>',
   film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><path d="M3 9h18M3 15h18M8 4v16M16 4v16"></path></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"></path><path d="M3 21v-5h5"></path></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"></path><path d="M9 7V4h6v3"></path><path d="M6 7l1 13h10l1-13"></path></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 6.5"></path></svg>',
@@ -84,6 +88,8 @@ const state = {
   nodes: new Map(),
   poll: null,
   autoSaved: new Set(),
+  autoSaveAt: new Map(),
+  blockedNotified: new Set(),
   starting: false,
   fetching: false,
 };
@@ -460,6 +466,19 @@ function stopPolling() {
   }
 }
 
+function shouldKeepPolling(jobs) {
+  const now = Date.now();
+  return jobs.some((job) => {
+    if (isActive(job.status)) return true;
+    if (job.status === 'finished' && job.file_available) {
+      if (job.download_started || job.active_streams > 0) return true;
+      const triggeredAt = state.autoSaveAt.get(job.id);
+      if (triggeredAt && now - triggeredAt < 4000) return true;
+    }
+    return false;
+  });
+}
+
 async function refreshJobs({ initial = false } = {}) {
   let data;
   try {
@@ -471,24 +490,48 @@ async function refreshJobs({ initial = false } = {}) {
   const jobs = Array.isArray(data.jobs) ? data.jobs : [];
   const previous = state.jobs;
   state.jobs = new Map(jobs.map((job) => [job.id, job]));
-  renderAll();
 
   for (const job of jobs) {
-    if (job.status === 'finished' && !state.autoSaved.has(job.id)) {
-      state.autoSaved.add(job.id);
-      if (!initial) {
-        triggerSave(job);
-        toast(`Ready: ${truncate(job.title, 54)}`, 'success', 5000);
+    const old = previous.get(job.id);
+    if (job.status === 'finished') {
+      if (!state.autoSaved.has(job.id)) {
+        state.autoSaved.add(job.id);
+        if (!initial && job.file_available) {
+          state.autoSaveAt.set(job.id, Date.now());
+          triggerSave(job);
+          toast(`Downloading to your PC: ${truncate(job.title, 46)}`, 'success', 3200);
+        }
+      } else if (
+        !initial &&
+        job.file_available &&
+        !job.download_started &&
+        !state.blockedNotified.has(job.id)
+      ) {
+        const triggeredAt = state.autoSaveAt.get(job.id);
+        if (triggeredAt && Date.now() - triggeredAt >= 2500) {
+          state.blockedNotified.add(job.id);
+          toast(
+            'Browser blocked auto-download — click "Save to PC" to save the file.',
+            'warning',
+            8000
+          );
+        }
+      }
+
+      if (!initial && job.saved && (!old || !old.saved)) {
+        toast(`Saved to your PC: ${truncate(job.title, 48)}`, 'success', 4200);
       }
     }
 
-    const old = previous.get(job.id);
     if (!initial && job.status === 'error' && (!old || old.status !== 'error')) {
       toast(job.error || 'Download failed.', 'error', 9500);
     }
   }
 
-  if (!jobs.some((job) => isActive(job.status))) stopPolling();
+  renderAll();
+
+  if (shouldKeepPolling(jobs)) startPolling();
+  else stopPolling();
 }
 
 function triggerSave(job) {
@@ -496,10 +539,11 @@ function triggerSave(job) {
   const anchor = document.createElement('a');
   anchor.href = job.download_url;
   anchor.download = job.filename || '';
+  anchor.rel = 'noopener';
   anchor.style.display = 'none';
   document.body.append(anchor);
   anchor.click();
-  anchor.remove();
+  setTimeout(() => anchor.remove(), 2000);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -609,15 +653,24 @@ function buildMedia(job) {
   return thumb;
 }
 
+function visualState(job) {
+  if (job.status !== 'finished') return job.status;
+  if (job.saved) return 'saved';
+  if (!job.file_available) return 'expired';
+  if (job.download_started) return 'saving';
+  return 'finished';
+}
+
 function updateJobNode(node, job) {
+  const vState = visualState(job);
   node.dataset.status = job.status;
 
   $('.job-title', node).textContent = job.title || 'YouTube download';
   $('.job-tag', node).textContent = jobTag(job);
 
   const pill = $('.status-pill', node);
-  pill.dataset.state = job.status;
-  $('.pill-text', pill).textContent = STATUS_LABELS[job.status] || job.status;
+  pill.dataset.state = vState;
+  $('.pill-text', pill).textContent = STATUS_LABELS[vState] || vState;
 
   const fill = $('.bar-fill', node);
   if (job.status === 'processing' || job.status === 'finished' || job.status === 'error') {
@@ -643,7 +696,7 @@ function jobTag(job) {
 }
 
 function describeJob(job) {
-  switch (job.status) {
+  switch (visualState(job)) {
     case 'queued':
       return 'Waiting for a free download slot';
     case 'cancelling':
@@ -658,7 +711,16 @@ function describeJob(job) {
     }
     case 'processing':
       return job.phase || 'Processing file';
+    case 'saving':
+      return `Sending to your PC  ·  ${fmtBytes(job.filesize)}  ·  ${job.filename || 'file'}`;
+    case 'saved':
+      return `Saved to your PC  ·  ${fmtBytes(job.filesize)}  ·  ${job.filename || 'file'}`;
+    case 'expired':
+      return `Temporary file expired  ·  ${job.filename || 'file'}`;
     case 'finished':
+      if (state.blockedNotified.has(job.id)) {
+        return `Click "Save to PC" to download  ·  ${fmtBytes(job.filesize)}  ·  ${job.filename || 'file'}`;
+      }
       return `${fmtBytes(job.filesize)}  ·  ${job.filename || 'file'}`;
     case 'error':
       return job.error || 'Something went wrong.';
@@ -678,6 +740,9 @@ function pctLabel(job) {
 
 function renderActions(node, job) {
   const holder = $('.job-actions', node);
+  const vState = visualState(job);
+  const needsSave = vState === 'finished' && state.blockedNotified.has(job.id);
+  const streaming = job.active_streams > 0;
   // Rebuild only when the *kind* of actions changes. Status moves like
   // queued → downloading must not recreate (and detach) the cancel button
   // while the pointer is on it.
@@ -685,10 +750,8 @@ function renderActions(node, job) {
     ? job.status === 'cancelling'
       ? 'cancelling'
       : 'active'
-    : job.status === 'finished'
-      ? 'finished'
-      : 'final';
-  const signature = `${kind}:${job.download_url || ''}`;
+    : vState;
+  const signature = `${kind}:${needsSave ? 1 : 0}:${streaming ? 1 : 0}:${job.download_url || ''}`;
   if (node.dataset.actionsFor === signature) return;
   node.dataset.actionsFor = signature;
   holder.textContent = '';
@@ -711,28 +774,36 @@ function renderActions(node, job) {
     return;
   }
 
-  if (job.status === 'finished' && job.download_url) {
-    holder.append(saveLink(job));
+  if (job.status === 'finished' && job.file_available && job.download_url) {
+    holder.append(saveLink(job, needsSave));
+  } else if (job.status === 'finished' && job.url) {
+    holder.append(againButton(job));
   }
 
   if (FINAL_STATES.includes(job.status)) {
-    holder.append(
-      iconButton('remove', 'Remove from list', async (button) => {
-        button.disabled = true;
-        try {
-          await api(`/api/jobs/${job.id}`, { method: 'DELETE' });
-        } catch (error) {
-          toast(error.message, 'error', 5000);
-          button.disabled = false;
-          return;
-        }
-        state.jobs.delete(job.id);
-        const current = state.nodes.get(job.id);
-        if (current) current.remove();
-        state.nodes.delete(job.id);
-        renderAll();
-      })
-    );
+    const removeBtn = iconButton('remove', 'Remove from list', async (button) => {
+      button.disabled = true;
+      try {
+        await api(`/api/jobs/${job.id}`, { method: 'DELETE' });
+      } catch (error) {
+        toast(error.message, 'error', 5000);
+        button.disabled = false;
+        return;
+      }
+      state.jobs.delete(job.id);
+      state.autoSaved.delete(job.id);
+      state.autoSaveAt.delete(job.id);
+      state.blockedNotified.delete(job.id);
+      const current = state.nodes.get(job.id);
+      if (current) current.remove();
+      state.nodes.delete(job.id);
+      renderAll();
+    });
+    if (streaming) {
+      removeBtn.disabled = true;
+      removeBtn.title = 'Transferring to your PC…';
+    }
+    holder.append(removeBtn);
   }
 }
 
@@ -746,18 +817,61 @@ function iconButton(kind, label, handler) {
   return button;
 }
 
-function saveLink(job) {
+function saveLink(job, needsAttention = false) {
   const link = document.createElement('a');
-  link.className = 'btn-save';
+  link.className = `btn-save${needsAttention ? ' needs-save' : ''}`;
   link.href = job.download_url;
   link.download = job.filename || '';
+  link.rel = 'noopener';
   link.innerHTML = ICONS.download;
-  link.append(el('span', null, 'Save'));
+  link.append(el('span', null, needsAttention ? 'Save to PC' : 'Save'));
+  link.addEventListener('click', () => {
+    setTimeout(startPolling, 350);
+  });
   return link;
 }
 
+function againButton(job) {
+  const button = el('button', 'btn-again');
+  button.type = 'button';
+  button.title = 'Download again';
+  button.innerHTML = ICONS.refresh;
+  button.append(el('span', null, 'Again'));
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    await requeueJob(job);
+    button.disabled = false;
+  });
+  return button;
+}
+
+async function requeueJob(job) {
+  if (!job.url) return;
+  try {
+    const next = await api('/api/download', {
+      method: 'POST',
+      body: JSON.stringify({
+        url: job.url,
+        mode: job.mode,
+        quality: job.raw_quality || job.quality,
+        audio_format: job.audio_format || 'mp3',
+        title: job.title,
+        thumbnail: job.thumbnail,
+      }),
+    });
+    state.jobs.set(next.id, next);
+    renderAll();
+    startPolling();
+    toast('Added to the download queue.', 'success', 2600);
+  } catch (error) {
+    toast(error.message, 'error', 9000);
+  }
+}
+
 async function clearFinished() {
-  const finished = [...state.jobs.values()].filter((job) => FINAL_STATES.includes(job.status));
+  const finished = [...state.jobs.values()].filter(
+    (job) => FINAL_STATES.includes(job.status) && !(job.active_streams > 0)
+  );
   if (finished.length === 0) {
     toast('Nothing to clear yet.', 'info', 2200);
     return;

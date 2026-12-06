@@ -1309,7 +1309,8 @@ kbd {
   background: currentColor;
 }
 
-.status-pill[data-state="downloading"] {
+.status-pill[data-state="downloading"],
+.status-pill[data-state="saving"] {
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent);
@@ -1321,7 +1322,8 @@ kbd {
   color: var(--amber);
 }
 
-.status-pill[data-state="finished"] {
+.status-pill[data-state="finished"],
+.status-pill[data-state="saved"] {
   border-color: var(--green-border);
   background: var(--green-soft);
   color: var(--green);
@@ -1333,12 +1335,14 @@ kbd {
   color: var(--red);
 }
 
-.status-pill[data-state="cancelled"] {
+.status-pill[data-state="cancelled"],
+.status-pill[data-state="expired"] {
   color: var(--text-3);
 }
 
 .status-pill[data-state="downloading"] .pill-dot,
-.status-pill[data-state="processing"] .pill-dot {
+.status-pill[data-state="processing"] .pill-dot,
+.status-pill[data-state="saving"] .pill-dot {
   animation: pulse-dot 1.6s ease-in-out infinite;
 }
 
@@ -1461,6 +1465,7 @@ kbd {
   font-size: 11px;
   font-weight: 650;
   text-decoration: none;
+  white-space: nowrap;
   transition:
     background 0.15s ease,
     border-color 0.15s ease;
@@ -1472,7 +1477,49 @@ kbd {
   filter: brightness(1.08);
 }
 
+.btn-save.needs-save {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px var(--green-soft);
+}
+
 .btn-save svg {
+  width: 12px;
+  height: 12px;
+}
+
+.btn-again {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.btn-again:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.btn-again:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btn-again svg {
   width: 12px;
   height: 12px;
 }

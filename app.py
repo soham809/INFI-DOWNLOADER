@@ -2,8 +2,9 @@
 """INFI-DOWNLOADER - a self-hosted YouTube video/audio downloader.
 
 The Flask app serves a single-page UI and exposes a tiny JSON API. Real work is
-done by yt-dlp (plus ffmpeg for merging/converting) in a worker thread, and the
-finished file is streamed back to the browser from ./downloads.
+done by yt-dlp (plus ffmpeg for merging/converting) in a worker thread using an
+OS temporary staging folder, and the finished file streams straight to the
+user's browser and is deleted immediately once transferred.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import mimetypes
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -30,23 +32,36 @@ from flask import Flask, abort, jsonify, render_template, request, send_file
 APP_VERSION = "1.0.0"
 
 BASE_DIR = Path(__file__).resolve().parent
-DOWNLOAD_DIR = Path(
-    os.environ.get("INFI_DOWNLOAD_DIR", BASE_DIR / "downloads")
+TEMP_DIR = Path(
+    os.environ.get("INFI_TEMP_DIR")
+    or os.environ.get("INFI_DOWNLOAD_DIR")
+    or (Path(tempfile.gettempdir()) / "infi-downloader")
 ).resolve()
-DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+TEMP_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    os.chmod(TEMP_DIR, 0o700)
+except OSError:
+    pass
 
-CACHE_DIR = BASE_DIR / ".cache"
+CACHE_DIR = Path(
+    os.environ.get("INFI_CACHE_DIR")
+    or (Path(tempfile.gettempdir()) / "infi-downloader-cache")
+).resolve()
 
 
 def _resolve_cookies_file() -> Path:
     """Resolve cookies path from INFI_COOKIES or inline INFI_COOKIES_TEXT secret."""
-    explicit_path = os.environ.get("INFI_COOKIES")
+    explicit_path = os.environ.get("INFI_COOKIES", "").strip()
     if explicit_path:
         return Path(explicit_path)
 
     cookies_text = os.environ.get("INFI_COOKIES_TEXT", "").strip()
     if cookies_text:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(CACHE_DIR, 0o700)
+        except OSError:
+            pass
         secret_path = CACHE_DIR / "cookies.txt"
         secret_path.write_text(
             cookies_text.replace("\r\n", "\n") + "\n", encoding="utf-8"
@@ -62,14 +77,26 @@ def _resolve_cookies_file() -> Path:
 
 COOKIES_FILE = _resolve_cookies_file()
 
-FILE_TTL_SECONDS = int(float(os.environ.get("INFI_FILE_TTL_HOURS", "12")) * 3600)
+
+def _resolve_ttl_seconds() -> int:
+    minutes = os.environ.get("INFI_FILE_TTL_MINUTES", "").strip()
+    if minutes:
+        return max(60, int(float(minutes) * 60))
+    hours = os.environ.get("INFI_FILE_TTL_HOURS", "").strip()
+    if hours:
+        return max(60, int(float(hours) * 3600))
+    return 1800
+
+
+FILE_TTL_SECONDS = _resolve_ttl_seconds()
+JOB_HISTORY_TTL_SECONDS = 12 * 3600
 MAX_WORKERS = max(1, int(os.environ.get("INFI_MAX_WORKERS", "2")))
 MAX_QUEUE = max(1, int(os.environ.get("INFI_MAX_QUEUE", "30")))
 FRAME_ANCESTORS = (
     os.environ.get(
         "INFI_FRAME_ANCESTORS",
         "'self' https://huggingface.co https://hf.co"
-        if os.environ.get("SPACE_ID")
+        if os.environ.get("SPACE_ID", "")
         else "'none'",
     ).strip()
     or "'none'"
@@ -240,8 +267,10 @@ PP_LABELS = {
 
 
 def public_job(job: dict) -> dict:
+    file_available = job["status"] == "finished" and bool(job.get("filepath"))
     return {
         "id": job["id"],
+        "url": job["url"],
         "title": job.get("title") or "Preparing download...",
         "thumbnail": job.get("thumbnail"),
         "status": job["status"],
@@ -256,9 +285,15 @@ def public_job(job: dict) -> dict:
         "filesize": job.get("filesize"),
         "mode": job["mode"],
         "quality": job["quality"],
+        "raw_quality": job.get("raw_quality", job["quality"]),
+        "audio_format": job.get("audio_format", "mp3"),
         "created": job["created"],
+        "file_available": file_available,
+        "download_started": bool(job.get("download_started")),
+        "saved": bool(job.get("saved")),
+        "active_streams": int(job.get("active_streams") or 0),
         "download_url": (
-            f"/api/jobs/{job['id']}/file" if job["status"] == "finished" else None
+            f"/api/jobs/{job['id']}/file" if file_available else None
         ),
     }
 
@@ -473,32 +508,72 @@ def _run_job(job_id: str, url: str, mode: str, quality: str, audio_format: str) 
 # --------------------------------------------------------------------------- #
 
 
-def sweep_expired() -> None:
-    now = time.time()
+def _finish_stream(job_id: str, delete_file: bool) -> None:
+    """Decrement active stream count and delete temp media once transferred."""
+    remove_dir = None
     with JOBS_LOCK:
-        expired = [
-            job
-            for job in JOBS.values()
-            if job["status"] in FINAL_STATES
-            and job.get("finished_at")
-            and now - job["finished_at"] > FILE_TTL_SECONDS
-        ]
-    for job in expired:
-        _remove_job_dir(job["dir"])
-        with JOBS_LOCK:
-            JOBS.pop(job["id"], None)
+        job = JOBS.get(job_id)
+        if job is None:
+            return
+        job["active_streams"] = max(0, int(job.get("active_streams") or 1) - 1)
+        if delete_file:
+            job["saved"] = True
+            job["saved_at"] = time.time()
+            job["phase_label"] = "Saved to your PC"
+            job["cleanup_pending"] = True
+        if job.get("cleanup_pending") and job["active_streams"] == 0 and job.get("filepath"):
+            remove_dir = job["dir"]
+            job["filepath"] = None
+    if remove_dir:
+        _remove_job_dir(remove_dir)
+
+
+def sweep_expired(max_age: int | None = None) -> None:
+    now = time.time()
+    file_ttl = FILE_TTL_SECONDS if max_age is None else max_age
+    dirs_to_remove: list[str] = []
 
     with JOBS_LOCK:
-        live_dirs = {job["dir"] for job in JOBS.values()}
+        for job_id, job in list(JOBS.items()):
+            if job["status"] not in FINAL_STATES or not job.get("finished_at"):
+                continue
+
+            age = now - job["finished_at"]
+            if (
+                job.get("filepath")
+                and int(job.get("active_streams") or 0) == 0
+                and age > file_ttl
+            ):
+                dirs_to_remove.append(job["dir"])
+                job["filepath"] = None
+                if not job.get("saved"):
+                    job["phase_label"] = "Temporary file expired"
+
+            if int(job.get("active_streams") or 0) == 0 and age > JOB_HISTORY_TTL_SECONDS:
+                if job.get("filepath"):
+                    dirs_to_remove.append(job["dir"])
+                JOBS.pop(job_id, None)
+
+        live_dirs = {
+            job["dir"]
+            for job in JOBS.values()
+            if job["status"] in ACTIVE_STATES
+            or job.get("filepath")
+            or int(job.get("active_streams") or 0) > 0
+        }
+
+    for directory in dirs_to_remove:
+        _remove_job_dir(directory)
+
     try:
-        entries = list(DOWNLOAD_DIR.iterdir())
+        entries = list(TEMP_DIR.iterdir())
     except OSError:
         return
     for entry in entries:
         if not entry.is_dir() or str(entry) in live_dirs:
             continue
         try:
-            if now - entry.stat().st_mtime > FILE_TTL_SECONDS:
+            if now - entry.stat().st_mtime > file_ttl:
                 shutil.rmtree(entry, ignore_errors=True)
         except OSError:
             pass
@@ -506,13 +581,14 @@ def sweep_expired() -> None:
 
 def _sweeper() -> None:
     while True:
-        time.sleep(600)
+        time.sleep(120)
         try:
             sweep_expired()
         except Exception:  # noqa: BLE001 - never let the sweeper die
             app.logger.exception("Sweeper failed")
 
 
+sweep_expired(max_age=30)
 threading.Thread(target=_sweeper, name="infi-downloader-sweeper", daemon=True).start()
 
 # --------------------------------------------------------------------------- #
@@ -663,7 +739,7 @@ def start_download():
             return jsonify({"error": "Too many queued downloads. Wait a moment."}), 429
 
     job_id = uuid.uuid4().hex[:12]
-    job_dir = DOWNLOAD_DIR / job_id
+    job_dir = TEMP_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
 
     title = str(payload.get("title") or "").strip()[:200]
@@ -679,6 +755,8 @@ def start_download():
         "thumbnail": thumbnail,
         "mode": mode,
         "quality": quality if mode == "video" else audio_format,
+        "raw_quality": quality,
+        "audio_format": audio_format,
         "status": "queued",
         "progress": 0.0,
         "downloaded": 0,
@@ -690,6 +768,11 @@ def start_download():
         "filepath": None,
         "filename": None,
         "filesize": None,
+        "download_started": False,
+        "saved": False,
+        "saved_at": None,
+        "active_streams": 0,
+        "cleanup_pending": False,
         "error": None,
         "cancel": False,
         "created": time.time(),
@@ -741,8 +824,8 @@ def delete_job(job_id: str):
         job = JOBS.get(job_id)
         if job is None:
             return jsonify({"error": "Unknown download."}), 404
-        if job["status"] in ACTIVE_STATES:
-            return jsonify({"error": "Cancel the download before removing it."}), 409
+        if job["status"] in ACTIVE_STATES or int(job.get("active_streams") or 0) > 0:
+            return jsonify({"error": "Wait for the download to finish before removing it."}), 409
         job_copy = dict(job)
         JOBS.pop(job_id, None)
     _remove_job_dir(job_copy["dir"])
@@ -753,26 +836,72 @@ def delete_job(job_id: str):
 def download_file(job_id: str):
     with JOBS_LOCK:
         job = JOBS.get(job_id)
-        payload = public_job(job) if job else None
-        filepath = job.get("filepath") if job else None
-    if payload is None:
-        abort(404, description="Unknown download.")
-    if payload["status"] != "finished" or not filepath:
-        abort(409, description="That download isn't ready yet.")
+        if job is None:
+            abort(404, description="Unknown download.")
+        if job["status"] != "finished":
+            abort(409, description="That download isn't ready yet.")
+        filepath = job.get("filepath")
+        if not filepath:
+            if job.get("saved"):
+                abort(410, description="This file was already downloaded to your PC.")
+            abort(410, description="The temporary file expired.")
+        path = Path(filepath)
+        if not path.is_file():
+            job["filepath"] = None
+            abort(410, description="The temporary file was removed.")
+        job["active_streams"] = int(job.get("active_streams") or 0) + 1
+        if request.method == "GET":
+            job["download_started"] = True
 
-    path = Path(filepath)
-    if not path.is_file():
-        abort(410, description="The file was removed from the server.")
+    try:
+        filesize = path.stat().st_size
+        mime, _ = mimetypes.guess_type(path.name)
+        rv = send_file(
+            path,
+            as_attachment=True,
+            download_name=path.name,
+            mimetype=mime or "application/octet-stream",
+            conditional=True,
+            max_age=0,
+        )
+    except Exception:
+        _finish_stream(job_id, False)
+        raise
 
-    mime, _ = mimetypes.guess_type(path.name)
-    return send_file(
-        path,
-        as_attachment=True,
-        download_name=path.name,
-        mimetype=mime or "application/octet-stream",
-        conditional=True,
-        max_age=0,
+    if request.method != "GET" or rv.status_code not in (200, 206):
+        rv.call_on_close(lambda: _finish_stream(job_id, False))
+        return rv
+
+    is_full_transfer = rv.status_code == 200 or (
+        rv.headers.get("Content-Range") == f"bytes 0-{filesize - 1}/{filesize}"
     )
+    inner = rv.response
+    expected_len = rv.content_length
+    cleaned = {"done": False}
+
+    def finalize(completed: bool) -> None:
+        if cleaned["done"]:
+            return
+        cleaned["done"] = True
+        _finish_stream(job_id, completed and is_full_transfer)
+
+    def stream_and_cleanup():
+        bytes_yielded = 0
+        completed = False
+        try:
+            for chunk in inner:
+                bytes_yielded += len(chunk)
+                yield chunk
+            completed = expected_len is None or bytes_yielded >= expected_len
+        finally:
+            if hasattr(inner, "close"):
+                inner.close()
+            finalize(completed)
+
+    rv.response = stream_and_cleanup()
+    rv.direct_passthrough = True
+    rv.call_on_close(lambda: finalize(False))
+    return rv
 
 
 @app.errorhandler(404)
